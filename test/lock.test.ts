@@ -204,7 +204,7 @@ describe('acquireLock 异常路径', () => {
     const spy = vi.spyOn(fs, 'writeFileSync').mockImplementation((...args: unknown[]) => {
       const file = String(args[0]);
       // 首次声明直接 wx 写 info.json（不再走 .tmp-）
-      if (file.includes('.lock') && file.endsWith(`${path.sep}info.json`)) {
+      if (file.includes('.lock') && path.basename(file) === 'info.json') {
         const err = new Error('ENOSPC: no space left on device, write') as NodeJS.ErrnoException;
         err.code = 'ENOSPC';
         throw err;
