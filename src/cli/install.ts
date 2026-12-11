@@ -289,7 +289,7 @@ export async function recoverInterruptedInstalls(type: SdkTypeId): Promise<void>
  *  现行下载落在 tmp/（install / upgrade）；cache/ 仅清扫历史布局残留。 */
 const PART_STALE_MS = 60 * 60 * 1000;
 
-function sweepStalePartsIn(dir: string): void {
+async function sweepStalePartsIn(dir: string): Promise<void> {
   let names: string[];
   try {
     names = fs.readdirSync(dir);
@@ -297,20 +297,22 @@ function sweepStalePartsIn(dir: string): void {
     return;
   }
   const cutoff = Date.now() - PART_STALE_MS;
+  const jobs: Promise<void>[] = [];
   for (const f of names) {
     if (!f.endsWith('.part')) continue;
     const file = path.join(dir, f);
     try {
-      if (fs.statSync(file).mtimeMs < cutoff) fs.rmSync(file, { force: true });
+      // 半截归档可以到 GB；同步删会把进程冻住，换位和成功提示都要等它
+      if (fs.statSync(file).mtimeMs < cutoff) jobs.push(rmTree(file).catch(() => undefined));
     } catch {
       // 恰好消失或被占用：跳过
     }
   }
+  await Promise.all(jobs);
 }
 
-export function sweepStaleParts(): void {
-  sweepStalePartsIn(paths.cache());
-  sweepStalePartsIn(paths.tmp());
+export function sweepStaleParts(): Promise<void> {
+  return Promise.all([sweepStalePartsIn(paths.cache()), sweepStalePartsIn(paths.tmp())]).then(() => undefined);
 }
 
 /** 安装目录内的架构戳：目录名不含 arch（`vendor-版本`），跨架构共享 SDKVM_HOME 时
@@ -356,7 +358,7 @@ export function downloadDestName(downloadUrl: string, archive: string, pid = pro
  *  名字里解析不出 pid 的旧格式条目退回按龄（目录 mtime 只反映直接子项变动，阈值放宽一倍）。 */
 const TMP_STALE_MS = 2 * 60 * 60 * 1000;
 
-export function sweepStaleTmp(): void {
+export async function sweepStaleTmp(): Promise<void> {
   let names: string[];
   try {
     names = fs.readdirSync(paths.tmp());
@@ -364,6 +366,7 @@ export function sweepStaleTmp(): void {
     return;
   }
   const cutoff = Date.now() - TMP_STALE_MS;
+  const jobs: Promise<void>[] = [];
   for (const name of names) {
     const p = path.join(paths.tmp(), name);
     // 名字以 .pid / -pid 结尾（可选 .part，或安装器的 .pid.sh / .pid.exe）：
@@ -376,14 +379,15 @@ export function sweepStaleTmp(): void {
         // 目录 mtime 只反映直接子项变动：正被写入深层文件的 extract 目录 mtime 可能很旧，
         // 但其主人活着就绝不能碰
         if (isProcessAlive(pid)) continue;
-        fs.rmSync(p, { recursive: true, force: true });
+        jobs.push(rmTree(p).catch(() => undefined));
         continue;
       }
-      if (fs.statSync(p).mtimeMs < cutoff) fs.rmSync(p, { recursive: true, force: true });
+      if (fs.statSync(p).mtimeMs < cutoff) jobs.push(rmTree(p).catch(() => undefined));
     } catch {
       // 恰好消失或被占用：跳过
     }
   }
+  await Promise.all(jobs);
 }
 
 export async function installCommand(
@@ -515,6 +519,9 @@ export async function installCommand(
   const actual = dl.digest;
 
   const tmp = tmpExtractDir(paths.tmp());
+  // 清扫在换位之前启动、在 finally 里才等完：死进程留下的 Flutter/JDK 树在线程池里删，
+  // 不挡本次换位，成功提示也不必等它
+  let sweeping: Promise<unknown> = Promise.resolve();
   try {
     // 无 Content-Length 时无法用字节数证明完整：校验若再被 skip，会装上截断包
     await verifyChecksum(artifact, actual, {
@@ -538,8 +545,9 @@ export async function installCommand(
     // 清扫放在锁外：删掉别人留下的大解压目录可能要几秒，不应挡住 use/uninstall。
     // 按 pid 跳过活进程，本次 extract 目录的主人还活着，不会被这次清扫删掉。
     // .part 的 mtime 随每个分块刷新，进行中的下载也不会被按龄清掉。
-    sweepStaleParts();
-    sweepStaleTmp();
+    // 安装器还要读归档，先清完再跑，避免和它抢磁盘；普通归档换位很快，清扫与换位重叠。
+    if (installerMode) await Promise.all([sweepStaleParts(), sweepStaleTmp()]);
+    else sweeping = Promise.all([sweepStaleParts(), sweepStaleTmp()]);
 
     // ---- 变更阶段：锁只覆盖安装目录的换位与安装器执行 ----
     // 变更阶段紧跟长下载：他人持锁时有界等待（旧流程下载完才发现锁被占，
@@ -637,17 +645,18 @@ export async function installCommand(
       { waitMs: LOCK_WAIT_MS },
     );
   } finally {
+    await sweeping;
     // 校验或安装任一环节失败都清掉已下载归档；清不掉（杀软短暂锁文件）只警告，
     // 不把已成功的安装报成失败。残留由 tmp/ 的按 pid/龄清扫兜底
     try {
-      fs.rmSync(dest, { force: true });
+      await rmTree(dest);
     } catch (err) {
       log.warn(`could not remove the downloaded archive ${dest}: ${(err as Error).message}`);
     }
     // 只清自己的 tmp：解压在锁外进行，tmp/ 下可能还有别的进程在用的兄弟目录
     if (!installerMode) {
       try {
-        fs.rmSync(tmp, { recursive: true, force: true });
+        await rmTree(tmp);
       } catch {
         // 留下的 tmp 下次安装以新名字重建（tmpExtractDir 带时间戳），无害
       }

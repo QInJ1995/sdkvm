@@ -150,7 +150,7 @@ describe('sweepStaleParts', () => {
     const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
     fs.utimesSync(stale, twoHoursAgo, twoHoursAgo);
 
-    sweepStaleParts();
+    await sweepStaleParts();
 
     expect(fs.existsSync(stale)).toBe(false);
     expect(fs.existsSync(fresh)).toBe(true);
@@ -162,7 +162,7 @@ describe('sweepStaleParts', () => {
     const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
     fs.utimesSync(stale, twoHoursAgo, twoHoursAgo);
 
-    sweepStaleParts();
+    await sweepStaleParts();
 
     expect(fs.existsSync(stale)).toBe(false);
     expect(fs.existsSync(fresh)).toBe(true);
@@ -173,7 +173,7 @@ describe('sweepStaleParts', () => {
     const old = new Date(0);
     fs.utimesSync(other, old, old);
 
-    sweepStaleParts();
+    await sweepStaleParts();
 
     expect(fs.existsSync(other)).toBe(true);
   });
@@ -337,7 +337,7 @@ describe('sweepStaleTmp', () => {
     const dead = reapedPid();
     const fresh = tmpEntry(`node-v22.20.0-darwin-x64.tar.gz.${dead}`);
     const freshPart = tmpEntry(`node-v22.20.0-darwin-x64.tar.gz.${dead}.part`);
-    sweepStaleTmp();
+    await sweepStaleTmp();
     expect(fs.existsSync(fresh)).toBe(false);
     expect(fs.existsSync(freshPart)).toBe(false);
   });
@@ -346,21 +346,21 @@ describe('sweepStaleTmp', () => {
     const dead = reapedPid();
     const gone = tmpEntry(`Miniconda3-py314_26.7.1-1-MacOSX-arm64.${dead}.sh`);
     const kept = tmpEntry(`Miniconda3-py314_26.7.1-1-Windows-x86_64.${process.pid}.exe`, true);
-    sweepStaleTmp();
+    await sweepStaleTmp();
     expect(fs.existsSync(gone)).toBe(false);
     expect(fs.existsSync(kept)).toBe(true);
   });
 
   it('活 pid 的残留即使超过按龄阈值也不动', async () => {
     const mine = tmpEntry(`node-v22.20.0-darwin-x64.tar.gz.${process.pid}`, true);
-    sweepStaleTmp();
+    await sweepStaleTmp();
     expect(fs.existsSync(mine)).toBe(true);
   });
 
   it('extract-<ts>-<pid> 解压目录同样按 pid 判断：死的清、活的留', async () => {
     const dead = tmpEntry(`extract-1717000000000-${reapedPid()}`);
     const live = tmpEntry(`extract-1717000000001-${process.pid}`, true);
-    sweepStaleTmp();
+    await sweepStaleTmp();
     expect(fs.existsSync(dead)).toBe(false);
     expect(fs.existsSync(live)).toBe(true);
   });
@@ -368,7 +368,7 @@ describe('sweepStaleTmp', () => {
   it('解析不出 pid 的条目退回按龄：过期的清、新的留', async () => {
     const stale = tmpEntry('orphan-old', true);
     const fresh = tmpEntry('orphan-new');
-    sweepStaleTmp();
+    await sweepStaleTmp();
     expect(fs.existsSync(stale)).toBe(false);
     expect(fs.existsSync(fresh)).toBe(true);
   });

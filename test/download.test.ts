@@ -94,9 +94,12 @@ describe('downloadFile 长度校验', () => {
     // 11 字节解压体 vs 线缆上 3 字节的“压缩长度”——正是 windows CI go zip 踩中的形态
     stubFetch('hello world', { 'content-length': '3', 'content-encoding': 'gzip' });
     const dest = path.join(dir, 'b.zip');
-    const r = await downloadFile('https://example.com/b.zip', dest);
+    const totals: Array<number | null> = [];
+    const r = await downloadFile('https://example.com/b.zip', dest, (_b, t) => totals.push(t));
     expect(r.bytes).toBe(11);
     expect(r.total).toBeNull();
+    expect(totals.length).toBeGreaterThan(0);
+    expect(totals.every((t) => t === null)).toBe(true);
     expect(r.sha256).toBe(crypto.createHash('sha256').update('hello world').digest('hex'));
   });
 

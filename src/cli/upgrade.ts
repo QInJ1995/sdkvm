@@ -296,12 +296,11 @@ export async function upgradeCommand(): Promise<void> {
     throw new SdkvmError(`No checksum for ${RELEASE_ASSET}`, { hint: sumsUrl });
   }
   fs.mkdirSync(paths.tmp(), { recursive: true });
-  // 顺手清掉历史下载残留：按龄清 .part（cache 旧布局 + tmp），再按死 pid 清 tmp 归档
-  sweepStaleParts();
-  sweepStaleTmp();
   // 带 pid、无固定扩展名：与 downloadDestName 同款，sweepStaleTmp 能按死 pid 清掉
   // （旧名 sdkvm-upgrade-<pid>.tgz 以 .tgz 结尾，正则匹配不上，只能靠 2h 龄）
   const dest = path.join(paths.tmp(), `sdkvm-upgrade.${process.pid}`);
+  // 下载完再清残留，避免和正在写的归档抢磁盘；换位期间在线程池里删，不挡成功提示
+  let sweeping: Promise<unknown> = Promise.resolve();
   try {
     const downloaded = await downloadFile(assetUrl, dest);
     if (downloaded.sha256 !== expected) {
@@ -309,6 +308,7 @@ export async function upgradeCommand(): Promise<void> {
         hint: `expected ${expected}, got ${downloaded.sha256}`,
       });
     }
+    sweeping = Promise.all([sweepStaleParts(), sweepStaleTmp()]);
     await withLock(async () => {
       const before = getVersion();
       const home = sdkvmHome();
@@ -342,10 +342,11 @@ export async function upgradeCommand(): Promise<void> {
       );
     });
   } finally {
+    await sweeping;
     // swap 已完成时缓存删除失败绝不能把成功升级报成失败；下载/校验失败时也只
     // 降级为警告，不覆盖原始错误（install.ts 的 finally 同款语义）
     try {
-      fs.rmSync(dest, { force: true });
+      await fs.promises.rm(dest, { force: true });
     } catch (err) {
       log.warn(`could not remove the downloaded cache file ${dest}: ${(err as Error).message}`);
     }

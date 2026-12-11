@@ -159,7 +159,8 @@ export async function downloadFile(
         armIdle();
       }
       throwIfStreamError();
-      onProgress?.(bytes, total);
+      // 压缩后的 content-length 不是解压体大小，拿来当进度分母会提前停在 100%
+      onProgress?.(bytes, encoded ? null : total);
     }
     throwIfStreamError();
     await new Promise<void>((resolve, reject) => {
