@@ -89,7 +89,9 @@ $lockDir = Join-Path $Root '.lock'
 function Read-LockHolder {
   try {
     $info = Get-Content -LiteralPath (Join-Path $lockDir 'info.json') -Raw -ErrorAction Stop | ConvertFrom-Json
-    if ($info.pid -is [int]) { return [int]$info.pid }
+    # 不能用 -is [int]：pwsh 7 的 ConvertFrom-Json 对整数可能给 Int64，判断恒假会让持有者读成 0，
+    # 锁被当成无主锁反复偷走，最终超时（CI 日志：another sdkvm operation holds ...）
+    if ($null -ne $info.pid) { return [int]$info.pid }
   } catch {}
   return 0
 }
