@@ -67,9 +67,17 @@ export function isScriptInstall(probe: ScriptInstallProbe = {}): boolean {
   return exec === runtimeRoot || exec.startsWith(runtimeRoot + path.sep);
 }
 
+const OFFICIAL_RELEASE_BASE = `https://github.com/${RELEASE_REPO}/releases`;
+
 export function releaseBase(): string {
   const fromEnv = process.env.SDKVM_RELEASE_BASE?.replace(/\/+$/, '');
-  return fromEnv || `https://github.com/${RELEASE_REPO}/releases`;
+  return fromEnv || OFFICIAL_RELEASE_BASE;
+}
+
+/** 校验和钉在官方 Release。SDKVM_RELEASE_SUMS 只给测试替换校验和主机，不跟下载镜像走。 */
+export function releaseSumsBase(): string {
+  const fromEnv = process.env.SDKVM_RELEASE_SUMS?.replace(/\/+$/, '');
+  return fromEnv || OFFICIAL_RELEASE_BASE;
 }
 
 export function releaseAssetUrl(name: string, base = releaseBase()): string {
@@ -280,7 +288,7 @@ export async function upgradeCommand(): Promise<void> {
   // 校验和 + 归档下载在锁外（install.ts 同款：长下载不阻塞 use/uninstall/ls——
   // sweepStaleParts 按龄清扫 tmp/（及历史 cache/）里的 .part，活跃下载每个块都刷
   // mtime，不会误伤）；解压与换位写共享的 cli.next/cli 目录，必须持锁
-  const sumsUrl = releaseAssetUrl(RELEASE_SUMS);
+  const sumsUrl = releaseAssetUrl(RELEASE_SUMS, releaseSumsBase());
   const assetUrl = releaseAssetUrl(RELEASE_ASSET);
   log.info(`checking ${assetUrl}`);
   const expected = checksumFor(await httpText(sumsUrl), RELEASE_ASSET);

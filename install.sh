@@ -7,10 +7,13 @@ set -eu
 RUNTIME_NODE_VERSION="${SDKVM_RUNTIME_NODE:-22.20.0}"
 NODE_DIST="${SDKVM_NODE_DIST:-https://nodejs.org/dist}"
 RELEASE_BASE="${SDKVM_RELEASE_BASE:-https://github.com/QInJ1995/sdkvm/releases}"
+# 校验和不跟 RELEASE_BASE 走：镜像可以换压缩包，不能自己定义哈希
+SUMS_BASE="${SDKVM_RELEASE_SUMS:-https://github.com/QInJ1995/sdkvm/releases}"
 ROOT="${SDKVM_HOME:-$HOME/.sdkvm}"
 BIN_DIR="$ROOT/bin"
 NODE_DIST="${NODE_DIST%/}"
 RELEASE_BASE="${RELEASE_BASE%/}"
+SUMS_BASE="${SUMS_BASE%/}"
 # 控制字符（换行等）会写进损坏的 shim 与 rc 标记块，提前拒绝（install.ps1 同款检查）
 case "$ROOT" in
   *[![:print:]]*)
@@ -241,7 +244,7 @@ fi
 
 echo "sdkvm: downloading CLI"
 fetch "${RELEASE_BASE}/latest/download/sdkvm.tgz" "$tmpdir/sdkvm.tgz"
-fetch "${RELEASE_BASE}/latest/download/SHA256SUMS" "$tmpdir/SHA256SUMS"
+fetch "${SUMS_BASE}/latest/download/SHA256SUMS" "$tmpdir/SHA256SUMS"
 expected=$(expect_hash "sdkvm.tgz" "$tmpdir/SHA256SUMS")
 actual=$(sha256_of "$tmpdir/sdkvm.tgz")
 if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then

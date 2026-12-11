@@ -22,19 +22,20 @@ export async function uninstallCommand(
   await withLock(async () => {
     // 与 install 相同的清扫：硬中断的半成品带着 .incomplete 标记时会被 findInstalled
     // 当成"未安装"，先恢复/清掉才能正常卸载
-    recoverInterruptedInstalls(type);
+    await recoverInterruptedInstalls(type);
     // 查找放进锁内（与 useCommand 一致）：避免锁外 find 之后被并发安装/卸载改掉目标
     const installed = findInstalled(type, specInput, opts.vendor);
     // 先判 current 再删目录：删完之后 listInstalled 里已没有它，
     // currentSdk 会把"当前版本"误判成"不是当前"，跳过链接与 rc 清理
     const wasCurrent = currentSdk(type)?.dirPath === installed.dirPath;
-    fs.rmSync(installed.dirPath, { recursive: true, force: true });
+    // 异步删：同步 rm 会堵住心跳，大目录超过 5 分钟时锁会被别的 sdkvm 抢走
+    await fs.promises.rm(installed.dirPath, { recursive: true, force: true });
     // 兄弟残留一并清掉：只删目录名本身的话，旁边的 .bak 会被 install 的恢复扫描
     // 当成"孤儿备份"换回 finalDir——刚卸载的版本又复活了。
     // 目录已删成功，这里的清残留失败（杀软锁 .bak）不能把卸载报成失败并
     // 跳过下面的 current/rc 清理；复活风险降级为告警 + 手动指引
     try {
-      fs.rmSync(`${installed.dirPath}.bak`, { recursive: true, force: true });
+      await fs.promises.rm(`${installed.dirPath}.bak`, { recursive: true, force: true });
       fs.rmSync(`${installed.dirPath}.incomplete`, { force: true });
     } catch (err) {
       log.warn(

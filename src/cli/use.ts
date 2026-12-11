@@ -65,7 +65,7 @@ export async function useCommand(
   await withLock(async () => {
     // 与 install/uninstall 相同的恢复：上次硬中断留下的 .incomplete 标记会把完好的
     // 安装从 findInstalled 里藏掉（use 报"未安装"直到对该类型跑一次 install/uninstall）
-    recoverInterruptedInstalls(type);
+    await recoverInterruptedInstalls(type);
     // 查找放进锁内：避免锁外 findInstalled 之后被并发卸载，current 指向已删除目录
     const installed = findInstalled(type, specInput, opts.vendor);
     label = `${installed.version.vendor}-${spec.formatVersion(installed.version)}`;

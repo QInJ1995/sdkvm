@@ -3,7 +3,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { checksumFor, isScriptInstall, replaceCliPackage, windowsUpgradeScript } from '../src/cli/upgrade.js';
+import {
+  checksumFor,
+  isScriptInstall,
+  releaseAssetUrl,
+  releaseSumsBase,
+  replaceCliPackage,
+  windowsUpgradeScript,
+} from '../src/cli/upgrade.js';
 
 let home: string;
 
@@ -197,6 +204,28 @@ describe('replaceCliPackage', () => {
     expect(fs.readFileSync(path.join(home, 'cli', 'package.json'), 'utf8')).toContain('1.2.3');
     expect(fs.existsSync(path.join(home, 'cli.bak'))).toBe(false);
     expect(fs.existsSync(path.join(home, 'cli.next'))).toBe(false);
+  });
+});
+
+describe('release checksum host', () => {
+  afterEach(() => {
+    delete process.env.SDKVM_RELEASE_BASE;
+    delete process.env.SDKVM_RELEASE_SUMS;
+  });
+
+  it('tarball mirror does not move the checksum URL', () => {
+    process.env.SDKVM_RELEASE_BASE = 'https://mirror.example/sdkvm/';
+    expect(releaseAssetUrl('sdkvm.tgz')).toBe('https://mirror.example/sdkvm/latest/download/sdkvm.tgz');
+    expect(releaseAssetUrl('SHA256SUMS', releaseSumsBase())).toBe(
+      'https://github.com/QInJ1995/sdkvm/releases/latest/download/SHA256SUMS',
+    );
+  });
+
+  it('SDKVM_RELEASE_SUMS overrides only the checksum host', () => {
+    process.env.SDKVM_RELEASE_SUMS = 'http://127.0.0.1:8099/releases/';
+    expect(releaseAssetUrl('SHA256SUMS', releaseSumsBase())).toBe(
+      'http://127.0.0.1:8099/releases/latest/download/SHA256SUMS',
+    );
   });
 });
 

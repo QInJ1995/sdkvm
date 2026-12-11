@@ -820,7 +820,7 @@ and replaced with defaults. All writes use a temp file plus atomic rename.
 | `SDKVM_M2_SETTINGS` | `settings.xml` for this `sdkvm mrm` run; not saved |
 | `SDKVM_QUIET` | When non-empty, suppresses info and warn logs |
 | `SDKVM_NODE_DIST` | Node distribution root used by the install script |
-| `SDKVM_RELEASE_BASE` | GitHub Release root used by the install script and `sdkvm upgrade` |
+| `SDKVM_RELEASE_BASE` | Release root the install script and `sdkvm upgrade` use for `sdkvm.tgz`. Checksums stay on official GitHub unless `SDKVM_RELEASE_SUMS` is set |
 | `SDKVM_RUNTIME_NODE` | Node version bundled by the install script; default `22.20.0` |
 
 Mirror precedence: `SDKVM_MIRROR` > `config.mirror[<vendor>]` > official source.

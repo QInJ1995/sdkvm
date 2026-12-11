@@ -10,6 +10,8 @@ $RuntimeNode = if ($env:SDKVM_RUNTIME_NODE) { $env:SDKVM_RUNTIME_NODE } else { '
 $NodeDist = if ($env:SDKVM_NODE_DIST) { $env:SDKVM_NODE_DIST.TrimEnd('/') } else { 'https://nodejs.org/dist' }
 $OfficialNodeDist = 'https://nodejs.org/dist'
 $ReleaseBase = if ($env:SDKVM_RELEASE_BASE) { $env:SDKVM_RELEASE_BASE.TrimEnd('/') } else { 'https://github.com/QInJ1995/sdkvm/releases' }
+# 校验和不跟 ReleaseBase 走：镜像可以换压缩包，不能自己定义哈希
+$SumsBase = if ($env:SDKVM_RELEASE_SUMS) { $env:SDKVM_RELEASE_SUMS.TrimEnd('/') } else { 'https://github.com/QInJ1995/sdkvm/releases' }
 $Root = if ($env:SDKVM_HOME) { $env:SDKVM_HOME } else { Join-Path $env:USERPROFILE '.sdkvm' }
 $BinDir = Join-Path $Root 'bin'
 # ROOT 会被内插进 cmd.exe shim（set "ROOT=..."）——含 cmd 元字符或控制字符时无法安全嵌入
@@ -221,7 +223,7 @@ try {
   Write-Host 'sdkvm: downloading CLI'
   try {
     Get-Url "$ReleaseBase/latest/download/sdkvm.tgz" (Join-Path $tmpdir 'sdkvm.tgz')
-    Get-Url "$ReleaseBase/latest/download/SHA256SUMS" (Join-Path $tmpdir 'SHA256SUMS')
+    Get-Url "$SumsBase/latest/download/SHA256SUMS" (Join-Path $tmpdir 'SHA256SUMS')
   } catch {
     throw "sdkvm: download failed ($ReleaseBase/latest/download/sdkvm.tgz). Publish a GitHub Release (push a v* tag) with sdkvm.tgz, or install via: npm install -g sdkvm"
   }

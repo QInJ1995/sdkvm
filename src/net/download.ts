@@ -218,7 +218,8 @@ export async function downloadFile(
     algorithm,
     sha256: algorithm === 'sha256' ? digest : '',
     bytes,
-    total,
+    // 压缩正文的 content-length 是压缩后大小，不能证明解压结果完整
+    total: encoded ? null : total,
   };
 }
 

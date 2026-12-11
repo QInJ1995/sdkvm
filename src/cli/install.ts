@@ -59,10 +59,15 @@ export function refinedUseHint(type: SdkTypeId, version: SdkVersion, hint: strin
   return newerPeer ? `${version.vendor}-${sdk.formatVersion(version)}` : hint;
 }
 
+/** 持锁期间删整棵安装目录。同步 rm 堵住事件循环后心跳停掉，5 分钟锁会被抢走。 */
+function rmTree(target: string): Promise<void> {
+  return fs.promises.rm(target, { recursive: true, force: true });
+}
+
 /** 安装已就位后清理备份失败不应让这次安装报失败 */
-function removeBackupQuietly(bak: string): void {
+async function removeBackupQuietly(bak: string): Promise<void> {
   try {
-    fs.rmSync(bak, { recursive: true, force: true });
+    await rmTree(bak);
   } catch (err) {
     log.warn(
       `installed, but could not remove the old backup ${bak}: ${
@@ -127,7 +132,7 @@ function installerOkStampPresent(finalDir: string): boolean {
  * 半成品目录会被 existsSync 误判成"已安装"。按 .incomplete 标记恢复 .bak 里的旧安装
  * 或清掉半成品；标记缺失时把 finalDir 原样保留（宁可信其完好）。
  */
-function recoverInterrupted(finalDir: string, type: SdkTypeId): void {
+async function recoverInterrupted(finalDir: string, type: SdkTypeId): Promise<void> {
   const incomplete = `${finalDir}.incomplete`;
   if (!fs.existsSync(incomplete)) return;
   const bak = `${finalDir}.bak`;
@@ -156,7 +161,7 @@ function recoverInterrupted(finalDir: string, type: SdkTypeId): void {
     if (settled) {
       // 上次安装其实成功了，只是标记删不掉：finalDir 完好，只清残留
       settleMarkerQuietly(incomplete, mode ?? 'archive');
-      removeBackupQuietly(bak);
+      await removeBackupQuietly(bak);
       return;
     }
     // 凡是"保留 finalDir 可见"的分支，标记必须先 settled 再删：
@@ -167,16 +172,16 @@ function recoverInterrupted(finalDir: string, type: SdkTypeId): void {
         // 归档换位是一次原子 rename：finalDir 在即新装已完整落位，
         // 中断只发生在收尾清理。保留新装、清掉 bak
         log.warn(`an earlier install of ${name} had completed; kept it and dropped the leftover backup`);
-        removeBackupQuietly(bak);
+        await removeBackupQuietly(bak);
         keepVisible = true;
       } else if (mode === 'installer' && installerOkStampPresent(finalDir)) {
         // 成功戳在：installer 已完整收尾，只是 settle 标记没清掉
         log.warn(`an earlier installer run of ${name} had finished; kept it and dropped the leftover backup`);
-        removeBackupQuietly(bak);
+        await removeBackupQuietly(bak);
         keepVisible = true;
       } else {
         // installer 无成功戳（半成品）或其它失败：有 bak 时优先回滚旧好安装
-        fs.rmSync(finalDir, { recursive: true, force: true });
+        await rmTree(finalDir);
         fs.renameSync(bak, finalDir);
         log.warn(`recovered the previous ${name} after an interrupted install`);
         // 回滚后的旧装同样必须对 registry 可见
@@ -191,7 +196,7 @@ function recoverInterrupted(finalDir: string, type: SdkTypeId): void {
       log.warn(`an earlier install of ${name} was interrupted before it made changes; kept the existing directory`);
       keepVisible = true;
     } else {
-      fs.rmSync(finalDir, { recursive: true, force: true });
+      await rmTree(finalDir);
       log.warn(`removed the interrupted install of ${name}; reinstalling`);
     }
     if (keepVisible) {
@@ -252,7 +257,7 @@ export function hasInterruptedResidue(type: SdkTypeId): boolean {
  * 清扫该类型安装根目录里的硬中断残留：逐个恢复带 .incomplete 标记的半成品，
  * 换回没有任何归属的孤儿 .bak（标记与 finalDir 都不在——上次换位刚改一半就没了）。
  */
-export function recoverInterruptedInstalls(type: SdkTypeId): void {
+export async function recoverInterruptedInstalls(type: SdkTypeId): Promise<void> {
   const root = paths.sdks(type);
   let names: string[];
   try {
@@ -262,7 +267,7 @@ export function recoverInterruptedInstalls(type: SdkTypeId): void {
   }
   for (const name of names) {
     if (name.endsWith('.incomplete')) {
-      recoverInterrupted(path.join(root, name.slice(0, -'.incomplete'.length)), type);
+      await recoverInterrupted(path.join(root, name.slice(0, -'.incomplete'.length)), type);
     }
   }
   for (const name of names) {
@@ -461,7 +466,9 @@ export async function installCommand(
   // 再 install 早退时，中断残留会永远躲在 registry 后面
   if (!opts.force && fs.existsSync(finalDir) && !fs.existsSync(`${finalDir}.incomplete`)) {
     if (hasInterruptedResidue(type)) {
-      await withLock(async () => recoverInterruptedInstalls(type), { waitMs: LOCK_WAIT_MS });
+      await withLock(async () => {
+        await recoverInterruptedInstalls(type);
+      }, { waitMs: LOCK_WAIT_MS });
     }
     reportAlreadyInstalled();
     return;
@@ -473,7 +480,7 @@ export async function installCommand(
     let recoveredInstalled = false;
     await withLock(
       async () => {
-        recoverInterruptedInstalls(type);
+        await recoverInterruptedInstalls(type);
         if (!opts.force && fs.existsSync(finalDir)) {
           reportAlreadyInstalled();
           recoveredInstalled = true;
@@ -539,7 +546,7 @@ export async function installCommand(
     // 整次下载作废），等到或超时（LockBusyError）才放弃
     await withLock(
       async () => {
-        recoverInterruptedInstalls(type);
+        await recoverInterruptedInstalls(type);
         if (fs.existsSync(finalDir)) {
           if (!opts.force) {
             reportAlreadyInstalled();
@@ -557,7 +564,7 @@ export async function installCommand(
           const existed = fs.existsSync(finalDir);
           let moved = false;
           try {
-            fs.rmSync(bak, { recursive: true, force: true });
+            await rmTree(bak);
             writeIncompleteMarker(incomplete, existed, 'installer');
             if (existed) {
               // 换位的"旧目录"一半同样可能被杀软/索引器短暂锁住：它比新解压的
@@ -577,11 +584,11 @@ export async function installCommand(
             writeInstallerOkStamp(finalDir);
             // 成功路径的标记删除也可能失败（杀软）：绝不能让一次成功安装报错
             settleMarkerQuietly(incomplete, 'installer');
-            removeBackupQuietly(bak);
+            await removeBackupQuietly(bak);
           } catch (err) {
             if (moved || !existed) {
               try {
-                fs.rmSync(finalDir, { recursive: true, force: true });
+                await rmTree(finalDir);
               } catch {
                 // 删不掉半成品时保留 bak，把安装器的错误抛回去
               }
@@ -600,7 +607,7 @@ export async function installCommand(
           const existed = fs.existsSync(finalDir);
           let moved = false;
           try {
-            fs.rmSync(bak, { recursive: true, force: true });
+            await rmTree(bak);
             if (existed) {
               // 标记先于换位写入：finalDir 被改名移走后，只有它能证明 bak 的归属
               writeIncompleteMarker(incomplete, true, 'archive');
@@ -609,7 +616,7 @@ export async function installCommand(
             }
             await renameWithRetry(preparedRoot, finalDir);
             settleMarkerQuietly(incomplete, 'archive');
-            removeBackupQuietly(bak);
+            await removeBackupQuietly(bak);
           } catch (err) {
             if (moved && fs.existsSync(bak) && !fs.existsSync(finalDir)) {
               try {

@@ -743,7 +743,7 @@ Miniconda 追加 `%MINICONDA_HOME%`、`%MINICONDA_HOME%\Scripts`、
 | `SDKVM_M2_SETTINGS` | 本次 `sdkvm mrm` 使用的 settings.xml 路径,不写入配置 |
 | `SDKVM_QUIET` | 非空时抑制 info 与 warn 日志 |
 | `SDKVM_NODE_DIST` | 安装脚本使用的 Node 发行根 URL |
-| `SDKVM_RELEASE_BASE` | 安装脚本与 `sdkvm upgrade` 使用的 GitHub Release 根 URL |
+| `SDKVM_RELEASE_BASE` | 安装脚本与 `sdkvm upgrade` 下载 `sdkvm.tgz` 的 Release 根 URL。校验和仍走官方 GitHub，除非设置 `SDKVM_RELEASE_SUMS` |
 | `SDKVM_RUNTIME_NODE` | 安装脚本内置的 Node 版本,默认 `22.20.0` |
 
 镜像优先级:`SDKVM_MIRROR` > `config.mirror[<vendor>]` > 官方源。

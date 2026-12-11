@@ -241,6 +241,7 @@ jobs:
         if: runner.os != 'Windows'
         env:
           SDKVM_RELEASE_BASE: http://127.0.0.1:8099/releases
+          SDKVM_RELEASE_SUMS: http://127.0.0.1:8099/releases
           SDKVM_HOME: ${{ github.workspace }}/.sdkvm-script
         run: sh install.sh
       - name: install.sh result (unix)
@@ -255,6 +256,7 @@ jobs:
         shell: pwsh
         env:
           SDKVM_RELEASE_BASE: http://127.0.0.1:8099/releases
+          SDKVM_RELEASE_SUMS: http://127.0.0.1:8099/releases
           SDKVM_HOME: ${{ github.workspace }}\.sdkvm-script
         run: ./install.ps1
       - name: install.ps1 result (windows)

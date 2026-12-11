@@ -39,7 +39,7 @@ function writeMarker(finalDir: string, body: string): string {
 }
 
 describe('hasInterruptedResidue', () => {
-  it('已装完好时同类型孤儿 bak / incomplete 仍被探测到（供 already-installed 早退前 recover）', () => {
+  it('已装完好时同类型孤儿 bak / incomplete 仍被探测到（供 already-installed 早退前 recover）', async () => {
     goDir('golang-1.24.5');
     expect(hasInterruptedResidue('go')).toBe(false);
 
@@ -47,12 +47,12 @@ describe('hasInterruptedResidue', () => {
     fs.writeFileSync(path.join(bak, 'go.bin'), 'good');
     expect(hasInterruptedResidue('go')).toBe(true);
 
-    recoverInterruptedInstalls('go');
+    await recoverInterruptedInstalls('go');
     expect(hasInterruptedResidue('go')).toBe(false);
     expect(fs.existsSync(path.join(home, 'gos', 'golang-1.25.1'))).toBe(true);
   });
 
-  it('仅有 incomplete 标记时也算有残留', () => {
+  it('仅有 incomplete 标记时也算有残留', async () => {
     const dir = goDir('golang-1.23.4');
     writeMarker(dir, JSON.stringify({ startedAt: 1, replacing: false }));
     expect(hasInterruptedResidue('go')).toBe(true);
@@ -60,36 +60,36 @@ describe('hasInterruptedResidue', () => {
 });
 
 describe('recoverInterruptedInstalls', () => {
-  it('标记 replacing:true 且无 bak：换位从未发生，完好目录保留、只清标记', () => {
+  it('标记 replacing:true 且无 bak：换位从未发生，完好目录保留、只清标记', async () => {
     const dir = goDir('golang-1.24.5');
     fs.writeFileSync(path.join(dir, 'go.bin'), 'good');
     const marker = writeMarker(dir, JSON.stringify({ startedAt: 1, replacing: true }));
 
-    recoverInterruptedInstalls('go');
+    await recoverInterruptedInstalls('go');
 
     expect(fs.existsSync(dir)).toBe(true);
     expect(fs.readFileSync(path.join(dir, 'go.bin'), 'utf8')).toBe('good');
     expect(fs.existsSync(marker)).toBe(false);
   });
 
-  it('标记 replacing:false 且无 bak：半成品被删除，标记清掉', () => {
+  it('标记 replacing:false 且无 bak：半成品被删除，标记清掉', async () => {
     const dir = goDir('golang-1.23.4');
     const marker = writeMarker(dir, JSON.stringify({ startedAt: 1, replacing: false }));
 
-    recoverInterruptedInstalls('go');
+    await recoverInterruptedInstalls('go');
 
     expect(fs.existsSync(dir)).toBe(false);
     expect(fs.existsSync(marker)).toBe(false);
   });
 
-  it('标记 + bak：删半成品并把 bak 恢复回 finalDir', () => {
+  it('标记 + bak：删半成品并把 bak 恢复回 finalDir', async () => {
     const dir = goDir('golang-1.24.5');
     fs.writeFileSync(path.join(dir, 'half'), 'broken');
     const bak = goDir('golang-1.24.5.bak');
     fs.writeFileSync(path.join(bak, 'go.bin'), 'good');
     writeMarker(dir, JSON.stringify({ startedAt: 1, replacing: true }));
 
-    recoverInterruptedInstalls('go');
+    await recoverInterruptedInstalls('go');
 
     expect(fs.existsSync(dir)).toBe(true);
     expect(fs.readFileSync(path.join(dir, 'go.bin'), 'utf8')).toBe('good');
@@ -97,41 +97,41 @@ describe('recoverInterruptedInstalls', () => {
     expect(fs.existsSync(`${dir}.incomplete`)).toBe(false);
   });
 
-  it('孤儿 bak（无标记、无 finalDir）：换回 finalDir', () => {
+  it('孤儿 bak（无标记、无 finalDir）：换回 finalDir', async () => {
     const bak = goDir('golang-1.25.1.bak');
     fs.writeFileSync(path.join(bak, 'go.bin'), 'good');
 
-    recoverInterruptedInstalls('go');
+    await recoverInterruptedInstalls('go');
 
     expect(fs.existsSync(path.join(home, 'gos', 'golang-1.25.1'))).toBe(true);
     expect(fs.existsSync(bak)).toBe(false);
   });
 
-  it('bak 与 finalDir 并存（上次换位成功、bak 清理失败）：两者都不动', () => {
+  it('bak 与 finalDir 并存（上次换位成功、bak 清理失败）：两者都不动', async () => {
     const dir = goDir('golang-1.24.5');
     fs.writeFileSync(path.join(dir, 'go.bin'), 'new');
     const bak = goDir('golang-1.24.5.bak');
     fs.writeFileSync(path.join(bak, 'go.bin'), 'old');
 
-    recoverInterruptedInstalls('go');
+    await recoverInterruptedInstalls('go');
 
     expect(fs.readFileSync(path.join(dir, 'go.bin'), 'utf8')).toBe('new');
     expect(fs.existsSync(bak)).toBe(true);
   });
 
-  it('旧格式标记（纯时间戳）无法判断语义：保守保留目录、只清标记', () => {
+  it('旧格式标记（纯时间戳）无法判断语义：保守保留目录、只清标记', async () => {
     const dir = goDir('golang-1.24.5');
     fs.writeFileSync(path.join(dir, 'go.bin'), 'good');
     const marker = writeMarker(dir, '1717000000000');
 
-    recoverInterruptedInstalls('go');
+    await recoverInterruptedInstalls('go');
 
     expect(fs.existsSync(dir)).toBe(true);
     expect(fs.existsSync(marker)).toBe(false);
   });
 
-  it('该类型还没有安装目录时是安全 no-op', () => {
-    expect(() => recoverInterruptedInstalls('python')).not.toThrow();
+  it('该类型还没有安装目录时是安全 no-op', async () => {
+    await expect(recoverInterruptedInstalls('python')).resolves.toBeUndefined();
   });
 });
 
@@ -144,7 +144,7 @@ describe('sweepStaleParts', () => {
     return file;
   }
 
-  it('按龄清扫 cache/：过期 .part 删除、活跃 .part 保留', () => {
+  it('按龄清扫 cache/：过期 .part 删除、活跃 .part 保留', async () => {
     const stale = placePart('cache', 'go1.24.5.tgz.tmp-111.part');
     const fresh = placePart('cache', 'go1.25.1.tgz.tmp-222.part');
     const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
@@ -156,7 +156,7 @@ describe('sweepStaleParts', () => {
     expect(fs.existsSync(fresh)).toBe(true);
   });
 
-  it('现行下载落在 tmp/：同样按龄清扫过期 .part', () => {
+  it('现行下载落在 tmp/：同样按龄清扫过期 .part', async () => {
     const stale = placePart('tmp', 'sdkvm-upgrade-111.tgz.tmp-111.part');
     const fresh = placePart('tmp', `jdk-21.tar.gz.${process.pid}.tmp-${process.pid}.part`);
     const twoHoursAgo = new Date(Date.now() - 2 * 60 * 60 * 1000);
@@ -168,7 +168,7 @@ describe('sweepStaleParts', () => {
     expect(fs.existsSync(fresh)).toBe(true);
   });
 
-  it('非 .part 的 cache 文件不参与清扫', () => {
+  it('非 .part 的 cache 文件不参与清扫', async () => {
     const other = placePart('cache', 'sdkvm.tgz');
     const old = new Date(0);
     fs.utimesSync(other, old, old);
@@ -180,7 +180,7 @@ describe('sweepStaleParts', () => {
 });
 
 describe('recoverInterruptedInstalls 标记的 mode/settled 语义', () => {
-  it('settled 标记：finalDir 完好保留，标记与 bak 只清不回滚', () => {
+  it('settled 标记：finalDir 完好保留，标记与 bak 只清不回滚', async () => {
     const dir = goDir('golang-1.24.5');
     fs.writeFileSync(path.join(dir, 'go.bin'), 'good');
     const bak = goDir('golang-1.24.5.bak');
@@ -190,28 +190,28 @@ describe('recoverInterruptedInstalls 标记的 mode/settled 语义', () => {
       JSON.stringify({ startedAt: 1, replacing: true, mode: 'archive', settled: true }),
     );
 
-    recoverInterruptedInstalls('go');
+    await recoverInterruptedInstalls('go');
 
     expect(fs.readFileSync(path.join(dir, 'go.bin'), 'utf8')).toBe('good');
     expect(fs.existsSync(bak)).toBe(false);
     expect(fs.existsSync(marker)).toBe(false);
   });
 
-  it('archive 模式 + bak + finalDir 并存：换位是原子 rename，保留新装、丢 bak', () => {
+  it('archive 模式 + bak + finalDir 并存：换位是原子 rename，保留新装、丢 bak', async () => {
     const dir = goDir('golang-1.24.5');
     fs.writeFileSync(path.join(dir, 'go.bin'), 'new');
     const bak = goDir('golang-1.24.5.bak');
     fs.writeFileSync(path.join(bak, 'go.bin'), 'old');
     writeMarker(dir, JSON.stringify({ startedAt: 1, replacing: true, mode: 'archive' }));
 
-    recoverInterruptedInstalls('go');
+    await recoverInterruptedInstalls('go');
 
     expect(fs.readFileSync(path.join(dir, 'go.bin'), 'utf8')).toBe('new');
     expect(fs.existsSync(bak)).toBe(false);
     expect(fs.existsSync(`${dir}.incomplete`)).toBe(false);
   });
 
-  it('installer 模式 + 成功戳已就位：保留新装、丢 bak', () => {
+  it('installer 模式 + 成功戳已就位：保留新装、丢 bak', async () => {
     const dir = goDir('golang-1.24.5');
     const binName = detectPlatform().os === 'windows' ? 'go.exe' : 'go';
     const bin = path.join(dir, 'bin', binName);
@@ -222,14 +222,14 @@ describe('recoverInterruptedInstalls 标记的 mode/settled 语义', () => {
     fs.writeFileSync(path.join(bak, 'go.bin'), 'old');
     writeMarker(dir, JSON.stringify({ startedAt: 1, replacing: true, mode: 'installer' }));
 
-    recoverInterruptedInstalls('go');
+    await recoverInterruptedInstalls('go');
 
     expect(fs.readFileSync(bin, 'utf8')).toBe('new');
     expect(fs.existsSync(bak)).toBe(false);
     expect(fs.existsSync(`${dir}.incomplete`)).toBe(false);
   });
 
-  it('首次 installer 有成功戳、settle 前被打断：保留完好新装', () => {
+  it('首次 installer 有成功戳、settle 前被打断：保留完好新装', async () => {
     const dir = goDir('golang-1.24.5');
     const binName = detectPlatform().os === 'windows' ? 'go.exe' : 'go';
     const bin = path.join(dir, 'bin', binName);
@@ -241,7 +241,7 @@ describe('recoverInterruptedInstalls 标记的 mode/settled 语义', () => {
       JSON.stringify({ startedAt: 1, replacing: false, mode: 'installer' }),
     );
 
-    recoverInterruptedInstalls('go');
+    await recoverInterruptedInstalls('go');
 
     expect(fs.existsSync(dir)).toBe(true);
     expect(fs.readFileSync(bin, 'utf8')).toBe('fresh');
@@ -251,7 +251,7 @@ describe('recoverInterruptedInstalls 标记的 mode/settled 语义', () => {
     expect(listInstalled('go').some((j) => j.dirPath === dir)).toBe(true);
   });
 
-  it('installer 半成品仅有 bin、无成功戳：有 bak 时回滚旧版（不认裸 bin）', () => {
+  it('installer 半成品仅有 bin、无成功戳：有 bak 时回滚旧版（不认裸 bin）', async () => {
     const dir = goDir('golang-1.24.5');
     const binName = detectPlatform().os === 'windows' ? 'go.exe' : 'go';
     const bin = path.join(dir, 'bin', binName);
@@ -261,13 +261,13 @@ describe('recoverInterruptedInstalls 标记的 mode/settled 语义', () => {
     fs.writeFileSync(path.join(bak, 'go.bin'), 'good');
     writeMarker(dir, JSON.stringify({ startedAt: 1, replacing: true, mode: 'installer' }));
 
-    recoverInterruptedInstalls('go');
+    await recoverInterruptedInstalls('go');
 
     expect(fs.readFileSync(path.join(dir, 'go.bin'), 'utf8')).toBe('good');
     expect(fs.existsSync(bak)).toBe(false);
   });
 
-  it('installer 半成品仅有 bin、无成功戳、无 bak：删掉半成品', () => {
+  it('installer 半成品仅有 bin、无成功戳、无 bak：删掉半成品', async () => {
     const dir = goDir('golang-1.23.4');
     const binName = detectPlatform().os === 'windows' ? 'go.exe' : 'go';
     const bin = path.join(dir, 'bin', binName);
@@ -275,19 +275,19 @@ describe('recoverInterruptedInstalls 标记的 mode/settled 语义', () => {
     fs.writeFileSync(bin, 'half');
     writeMarker(dir, JSON.stringify({ startedAt: 1, replacing: false, mode: 'installer' }));
 
-    recoverInterruptedInstalls('go');
+    await recoverInterruptedInstalls('go');
 
     expect(fs.existsSync(dir)).toBe(false);
   });
 
-  it('installer 模式 + bak + finalDir 并存且无成功戳：回滚旧版', () => {
+  it('installer 模式 + bak + finalDir 并存且无成功戳：回滚旧版', async () => {
     const dir = goDir('golang-1.24.5');
     fs.writeFileSync(path.join(dir, 'half'), 'broken');
     const bak = goDir('golang-1.24.5.bak');
     fs.writeFileSync(path.join(bak, 'go.bin'), 'good');
     writeMarker(dir, JSON.stringify({ startedAt: 1, replacing: true, mode: 'installer' }));
 
-    recoverInterruptedInstalls('go');
+    await recoverInterruptedInstalls('go');
 
     expect(fs.readFileSync(path.join(dir, 'go.bin'), 'utf8')).toBe('good');
     expect(fs.existsSync(bak)).toBe(false);
@@ -299,13 +299,13 @@ describe('downloadDestName', () => {
   const exeUrl = 'https://repo.anaconda.com/miniconda/Miniconda3-py314_26.7.1-1-Windows-x86_64.exe';
   const tarUrl = 'https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.tar.gz';
 
-  it('sh/exe 把 pid 放在扩展名前面，让安装器按 $0 认得出自己', () => {
+  it('sh/exe 把 pid 放在扩展名前面，让安装器按 $0 认得出自己', async () => {
     expect(downloadDestName(shUrl, 'sh', 78338)).toBe('Miniconda3-py314_26.7.1-1-MacOSX-arm64.78338.sh');
     expect(downloadDestName(exeUrl, 'exe', 78338)).toBe('Miniconda3-py314_26.7.1-1-Windows-x86_64.78338.exe');
     expect(downloadDestName(shUrl, 'sh', 78338).endsWith('.sh')).toBe(true);
   });
 
-  it('普通归档仍把 pid 接在文件名末尾', () => {
+  it('普通归档仍把 pid 接在文件名末尾', async () => {
     expect(downloadDestName(tarUrl, 'tar.gz', 78338)).toBe('jdk-21.tar.gz.78338');
   });
 });
@@ -333,7 +333,7 @@ describe('sweepStaleTmp', () => {
     return p;
   }
 
-  it('死 pid 的归档残留（.pid / .pid.part 结尾）不论新旧立即清', () => {
+  it('死 pid 的归档残留（.pid / .pid.part 结尾）不论新旧立即清', async () => {
     const dead = reapedPid();
     const fresh = tmpEntry(`node-v22.20.0-darwin-x64.tar.gz.${dead}`);
     const freshPart = tmpEntry(`node-v22.20.0-darwin-x64.tar.gz.${dead}.part`);
@@ -342,7 +342,7 @@ describe('sweepStaleTmp', () => {
     expect(fs.existsSync(freshPart)).toBe(false);
   });
 
-  it('安装器残留（.pid.sh / .pid.exe）按 pid 判断：死的清、活的留', () => {
+  it('安装器残留（.pid.sh / .pid.exe）按 pid 判断：死的清、活的留', async () => {
     const dead = reapedPid();
     const gone = tmpEntry(`Miniconda3-py314_26.7.1-1-MacOSX-arm64.${dead}.sh`);
     const kept = tmpEntry(`Miniconda3-py314_26.7.1-1-Windows-x86_64.${process.pid}.exe`, true);
@@ -351,13 +351,13 @@ describe('sweepStaleTmp', () => {
     expect(fs.existsSync(kept)).toBe(true);
   });
 
-  it('活 pid 的残留即使超过按龄阈值也不动', () => {
+  it('活 pid 的残留即使超过按龄阈值也不动', async () => {
     const mine = tmpEntry(`node-v22.20.0-darwin-x64.tar.gz.${process.pid}`, true);
     sweepStaleTmp();
     expect(fs.existsSync(mine)).toBe(true);
   });
 
-  it('extract-<ts>-<pid> 解压目录同样按 pid 判断：死的清、活的留', () => {
+  it('extract-<ts>-<pid> 解压目录同样按 pid 判断：死的清、活的留', async () => {
     const dead = tmpEntry(`extract-1717000000000-${reapedPid()}`);
     const live = tmpEntry(`extract-1717000000001-${process.pid}`, true);
     sweepStaleTmp();
@@ -365,7 +365,7 @@ describe('sweepStaleTmp', () => {
     expect(fs.existsSync(live)).toBe(true);
   });
 
-  it('解析不出 pid 的条目退回按龄：过期的清、新的留', () => {
+  it('解析不出 pid 的条目退回按龄：过期的清、新的留', async () => {
     const stale = tmpEntry('orphan-old', true);
     const fresh = tmpEntry('orphan-new');
     sweepStaleTmp();

@@ -73,6 +73,7 @@ describe('downloadFile 长度校验', () => {
     const dest = path.join(dir, 'a.zip');
     const r = await downloadFile('https://example.com/a.zip', dest);
     expect(r.bytes).toBe(11);
+    expect(r.total).toBe(11);
     expect(r.sha256).toBe(crypto.createHash('sha256').update('hello world').digest('hex'));
     expect(r.digest).toBe(r.sha256);
     expect(r.algorithm).toBe('sha256');
@@ -95,6 +96,7 @@ describe('downloadFile 长度校验', () => {
     const dest = path.join(dir, 'b.zip');
     const r = await downloadFile('https://example.com/b.zip', dest);
     expect(r.bytes).toBe(11);
+    expect(r.total).toBeNull();
     expect(r.sha256).toBe(crypto.createHash('sha256').update('hello world').digest('hex'));
   });
 
