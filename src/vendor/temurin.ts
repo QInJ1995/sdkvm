@@ -131,9 +131,8 @@ function releaseChecksumUrl(version: string, os: string, arch: string): string {
     architecture: arch,
     image_type: 'jdk',
     project: 'jdk',
-    vendor: 'eclipse',
   });
-  return `${API}/v3/assets/release_name/${encodeURIComponent(release)}?${q}`;
+  return `${API}/v3/assets/release_name/eclipse/${encodeURIComponent(release)}?${q}`;
 }
 
 async function fetchAvailable(): Promise<AvailableReleases> {
